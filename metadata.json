@@ -1,0 +1,6 @@
+{
+  "name": "CertForge — Certification Readiness Studio",
+  "description": "Blueprint-weighted certification readiness engine with timed vendor-accurate mocks, SM-2 spaced repetition, interactive cloud labs, and honest pass-mark verdicts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
