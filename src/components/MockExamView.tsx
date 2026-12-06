@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Award,
+  Briefcase,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -11,18 +12,29 @@ import {
   Printer,
   ShieldCheck,
   Strikethrough,
+  Timer,
   XCircle,
 } from 'lucide-react';
 import {
   buildBlueprintMockQuestions,
+  computeDomainPacing,
   computeReadinessVerdict,
   isQuestionCorrect,
 } from '../engine/readiness';
-import type { ExamTrack, MockAttempt, Question } from '../types';
+import { MistakeCoachPanel } from './MistakeCoachPanel';
+import type {
+  CaseStudyBundle,
+  ExamTrack,
+  MockAttempt,
+  Question,
+} from '../types';
 
 interface MockExamViewProps {
   track: ExamTrack;
   learnerName: string;
+  seenQuestionIds?: string[];
+  missedQuestionIds?: string[];
+  weakDomainIds?: string[];
   initialInspectAttempt?: MockAttempt | null;
   onCompleteMock: (attempt: MockAttempt, missedQuestions: Question[]) => void;
   onDrillDomain: (domainId: string) => void;
@@ -39,18 +51,24 @@ function formatClock(totalSeconds: number): string {
 export function MockExamView({
   track,
   learnerName,
+  seenQuestionIds = [],
+  missedQuestionIds = [],
+  weakDomainIds = [],
   initialInspectAttempt,
   onCompleteMock,
   onDrillDomain,
   onBackToDashboard,
 }: MockExamViewProps) {
-  const [phase, setPhase] = useState<'briefing' | 'running' | 'report'>(
-    initialInspectAttempt ? 'report' : 'briefing'
-  );
-  const [mode, setMode] = useState<'sprint' | 'full'>('sprint');
+  const [phase, setPhase] = useState<
+    'briefing' | 'running' | 'report' | 'casestudy'
+  >(initialInspectAttempt ? 'report' : 'briefing');
+  const [mode, setMode] = useState<'sprint' | 'half' | 'full'>('sprint');
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number[]>>({});
+  const [timeSpentByQuestion, setTimeSpentByQuestion] = useState<
+    Record<string, number>
+  >({});
   const [flaggedIds, setFlaggedIds] = useState<string[]>([]);
   const [struckOptions, setStruckOptions] = useState<Record<string, number[]>>({});
   const [secondsLeft, setSecondsLeft] = useState(0);
@@ -63,25 +81,71 @@ export function MockExamView({
   const [showCertificate, setShowCertificate] = useState(false);
   const [reviewFilter, setReviewFilter] = useState<'all' | 'missed'>('all');
 
+  // Split-screen case study state
+  const [activeCaseStudy, setActiveCaseStudy] = useState<CaseStudyBundle | null>(
+    null
+  );
+  const [caseAnswers, setCaseAnswers] = useState<Record<string, number[]>>({});
+  const [caseGraded, setCaseGraded] = useState(false);
+
   useEffect(() => {
     if (initialInspectAttempt) {
       setActiveAttempt(initialInspectAttempt);
       setPhase('report');
+    } else {
+      setPhase('briefing');
+      setActiveAttempt(null);
     }
-  }, [initialInspectAttempt]);
+  }, [initialInspectAttempt, track.id]);
 
-  const startMockSession = (selectedMode: 'sprint' | 'full') => {
+  const sprintCount = Math.min(track.questions.length, 10);
+  const halfCount = Math.min(
+    track.questions.length,
+    Math.max(15, Math.round(track.officialQuestionCount / 2))
+  );
+  const fullCount = Math.min(track.questions.length, track.officialQuestionCount);
+  const showHalfOption = track.questions.length > 15 && halfCount < fullCount;
+
+  const unseenCount = useMemo(() => {
+    const seen = new Set(seenQuestionIds);
+    return track.questions.filter((q) => !seen.has(q.id)).length;
+  }, [track.questions, seenQuestionIds]);
+
+  const computeDurationSeconds = (
+    selectedMode: 'sprint' | 'half' | 'full',
+    count: number
+  ) => {
+    if (selectedMode === 'full' && count >= track.officialQuestionCount) {
+      return track.officialDurationMinutes * 60;
+    }
+    const secPerItem = Math.max(
+      60,
+      Math.round(
+        (track.officialDurationMinutes * 60) /
+          Math.max(1, track.officialQuestionCount)
+      )
+    );
+    return Math.max(300, count * secPerItem);
+  };
+
+  const startMockSession = (selectedMode: 'sprint' | 'half' | 'full') => {
     const qCount =
       selectedMode === 'sprint'
-        ? Math.min(track.questions.length, 6)
-        : track.questions.length;
-    const drawn = buildBlueprintMockQuestions(track, qCount, Date.now() % 10000);
-    // Proportional realistic exam pace (~1.8 minutes per item)
-    const durationSec = Math.max(300, Math.round(drawn.length * 105));
+        ? sprintCount
+        : selectedMode === 'half'
+        ? halfCount
+        : fullCount;
+    const drawn = buildBlueprintMockQuestions(track, qCount, Date.now() % 10000, {
+      seenQuestionIds,
+      missedQuestionIds,
+      weakDomainIds,
+    });
+    const durationSec = computeDurationSeconds(selectedMode, drawn.length);
     setMode(selectedMode);
     setQuestions(drawn);
     setCurrentIndex(0);
     setAnswers({});
+    setTimeSpentByQuestion({});
     setFlaggedIds([]);
     setStruckOptions({});
     setTotalDurationSeconds(durationSec);
@@ -90,6 +154,13 @@ export function MockExamView({
     setShowSubmitConfirm(false);
     setShowCertificate(false);
     setPhase('running');
+  };
+
+  const openCaseStudy = (cs: CaseStudyBundle) => {
+    setActiveCaseStudy(cs);
+    setCaseAnswers({});
+    setCaseGraded(false);
+    setPhase('casestudy');
   };
 
   const finalizeMock = useCallback(() => {
@@ -106,6 +177,7 @@ export function MockExamView({
       questionIds: questions.map((q) => q.id),
       answers,
       flaggedIds,
+      timeSpentByQuestion,
       verdict,
     };
 
@@ -122,11 +194,14 @@ export function MockExamView({
     questions,
     secondsLeft,
     startedAtIso,
+    timeSpentByQuestion,
     totalDurationSeconds,
     track,
   ]);
 
-  // Live countdown timer with automatic zero-clock submission
+  const currentQuestion = questions[currentIndex];
+
+  // Live countdown timer + per-question elapsed time accumulator
   useEffect(() => {
     if (phase !== 'running') return;
     if (secondsLeft <= 0) {
@@ -135,11 +210,15 @@ export function MockExamView({
     }
     const timer = window.setInterval(() => {
       setSecondsLeft((prev) => prev - 1);
+      if (currentQuestion) {
+        setTimeSpentByQuestion((prev) => ({
+          ...prev,
+          [currentQuestion.id]: (prev[currentQuestion.id] ?? 0) + 1,
+        }));
+      }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [phase, secondsLeft, finalizeMock]);
-
-  const currentQuestion = questions[currentIndex];
+  }, [phase, secondsLeft, finalizeMock, currentQuestion]);
 
   const toggleAnswer = (question: Question, optIdx: number) => {
     setAnswers((prev) => {
@@ -176,7 +255,10 @@ export function MockExamView({
   useEffect(() => {
     if (phase !== 'running' || !currentQuestion || showSubmitConfirm) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
         return;
       }
       if (e.key === 'f' || e.key === 'F') {
@@ -192,25 +274,28 @@ export function MockExamView({
   }, [phase, currentQuestion, questions.length, showSubmitConfirm]);
 
   const answeredCount = useMemo(
-    () =>
-      questions.filter((q) => (answers[q.id]?.length ?? 0) > 0).length,
+    () => questions.filter((q) => (answers[q.id]?.length ?? 0) > 0).length,
     [questions, answers]
   );
 
   // BRIEFING SCREEN
   if (phase === 'briefing') {
+    const sprintMin = Math.round(computeDurationSeconds('sprint', sprintCount) / 60);
+    const halfMin = Math.round(computeDurationSeconds('half', halfCount) / 60);
+    const fullMin = Math.round(computeDurationSeconds('full', fullCount) / 60);
+
     return (
-      <div className="max-w-3xl mx-auto space-y-6">
+      <div className="max-w-4xl mx-auto space-y-6">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 space-y-6">
           <div className="space-y-2">
-            <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
-              {track.vendor} · {track.code} · Blueprint {track.blueprintDate}
+            <div className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+              {track.vendor} · {track.code} · {track.questions.length.toLocaleString()} verified scenarios · {unseenCount.toLocaleString()} unseen
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
               Timed Blueprint Readiness Mock
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              Earn an honest, domain-weighted readiness verdict before spending ${track.retakeFeeUsd} on an official exam slot. Questions are drawn proportionally to the vendor&apos;s domain weights and include strict all-or-nothing multiple-response items.
+              Earn an honest, domain-weighted readiness verdict before spending ${track.retakeFeeUsd} on an official exam slot. Adaptive draw automatically prioritizes unseen scenarios and your active weak domains while tracking per-domain time sinks.
             </p>
           </div>
 
@@ -228,36 +313,55 @@ export function MockExamView({
               </div>
             </div>
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">Multi-Select Scoring</div>
-              <div className="mt-1 font-semibold text-slate-900 dark:text-slate-100">
-                Strict (No Partial Credit)
+              <div className="text-xs text-slate-500 dark:text-slate-400">Adaptive Draw</div>
+              <div className="mt-1 font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                {unseenCount.toLocaleString()} unseen prioritized
               </div>
             </div>
           </div>
 
           <div className="space-y-2 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
             <p className="font-semibold text-slate-800 dark:text-slate-200">
-              Honest Pass-Mark Policy
+              Honest Pass-Mark Policy &amp; Pacing Telemetry
             </p>
             <p>{track.passMark.explanation}</p>
             <p>
-              Exam tools enabled: live countdown clock (auto-submits at 00:00), distractor strike-out, question flagging (<span className="font-mono">F</span>), and keyboard navigation (<span className="font-mono">← / →</span>).
+              Exam tools enabled: live countdown clock (auto-submits at 00:00), per-question time-sink tracking, distractor strike-out, question flagging (<span className="font-mono">F</span>), and keyboard navigation (<span className="font-mono">← / →</span>).
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+          <div
+            className={`grid grid-cols-1 ${
+              showHalfOption ? 'md:grid-cols-3' : 'sm:grid-cols-2'
+            } gap-4 pt-2`}
+          >
             <button
               type="button"
               onClick={() => startMockSession('sprint')}
               className="text-left rounded-xl border border-blue-600 bg-blue-50/60 dark:bg-blue-950/30 p-4 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors space-y-1"
             >
               <div className="text-sm font-bold text-blue-800 dark:text-blue-300">
-                Blueprint Sprint Mock ({Math.min(track.questions.length, 6)} Questions)
+                Blueprint Sprint ({sprintCount} Qs)
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums">
-                ~{Math.round((Math.min(track.questions.length, 6) * 105) / 60)} min clock · Covers all weighted domains
+                {sprintMin} min clock · Adaptive unseen diagnostic
               </p>
             </button>
+
+            {showHalfOption && (
+              <button
+                type="button"
+                onClick={() => startMockSession('half')}
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 hover:border-blue-500 dark:hover:border-blue-500 transition-colors space-y-1"
+              >
+                <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Half-Contract Mock ({halfCount} Qs)
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                  {halfMin} min clock · Balanced endurance run
+                </p>
+              </button>
+            )}
 
             <button
               type="button"
@@ -265,13 +369,47 @@ export function MockExamView({
               className="text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 hover:border-slate-400 dark:hover:border-slate-500 transition-colors space-y-1"
             >
               <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Full Bank Timed Mock ({track.questions.length} Questions)
+                Official Contract Mock ({fullCount} Qs)
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
-                ~{Math.round((track.questions.length * 105) / 60)} min clock · Full bank verdict
+                {fullMin} min clock · Exam-day simulation
               </p>
             </button>
           </div>
+
+          {/* Split-Screen Case Studies Section (when authored for track) */}
+          {track.caseStudies && track.caseStudies.length > 0 && (
+            <div className="pt-5 border-t border-slate-100 dark:border-slate-800 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                <Briefcase className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+                <span>Split-Screen Architecture Case Study Simulator</span>
+              </div>
+              <div className="grid grid-cols-1 gap-3">
+                {track.caseStudies.map((cs) => (
+                  <div
+                    key={cs.id}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {cs.title}
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                        {cs.organization} · {cs.questions.length} linked architectural questions
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openCaseStudy(cs)}
+                      className="px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      Launch Case Study →
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="pt-2">
             <button
@@ -287,6 +425,187 @@ export function MockExamView({
     );
   }
 
+  // SPLIT-SCREEN CASE STUDY SIMULATOR
+  if (phase === 'casestudy' && activeCaseStudy) {
+    const csCorrect = activeCaseStudy.questions.filter((q) =>
+      isQuestionCorrect(q, caseAnswers[q.id])
+    ).length;
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+          <div>
+            <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
+              {track.code} · Split-Screen Case Study
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-50">
+              {activeCaseStudy.title}
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPhase('briefing')}
+            className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            ← Back to Mock Briefing
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Sticky Architecture Dossier */}
+          <aside className="lg:col-span-5 lg:sticky lg:top-20 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-5">
+            <div className="space-y-1.5">
+              <div className="text-xs font-mono font-semibold text-blue-700 dark:text-blue-400">
+                {activeCaseStudy.organization}
+              </div>
+              <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                {activeCaseStudy.background}
+              </p>
+            </div>
+
+            <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <h2 className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-400">
+                Technical Requirements
+              </h2>
+              <ul className="space-y-1.5 list-disc pl-4 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                {activeCaseStudy.requirements.map((req, i) => (
+                  <li key={i}>{req}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <h2 className="text-xs font-mono font-semibold text-amber-800 dark:text-amber-400">
+                Hard Constraints
+              </h2>
+              <ul className="space-y-1.5 list-disc pl-4 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                {activeCaseStudy.constraints.map((c, i) => (
+                  <li key={i}>{c}</li>
+                ))}
+              </ul>
+            </div>
+          </aside>
+
+          {/* Right Linked Questions Pane */}
+          <div className="lg:col-span-7 space-y-5">
+            {caseGraded && (
+              <div className="rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/20 p-4 flex items-center justify-between gap-3">
+                <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Case Study Score:{' '}
+                  <span className="font-mono tabular-nums">
+                    {csCorrect}/{activeCaseStudy.questions.length}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCaseAnswers({});
+                    setCaseGraded(false);
+                  }}
+                  className="text-xs font-semibold text-blue-700 dark:text-blue-400 hover:underline"
+                >
+                  Retry Case Study
+                </button>
+              </div>
+            )}
+
+            {activeCaseStudy.questions.map((q, qIdx) => {
+              const picked = caseAnswers[q.id] ?? [];
+              return (
+                <article
+                  key={q.id}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4"
+                >
+                  <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                    Case Question {qIdx + 1} of {activeCaseStudy.questions.length}
+                    {q.multiSelect
+                      ? ` · Select ${q.correctIndices.length} (strict)`
+                      : ' · Single select'}
+                  </div>
+                  <p className="text-sm sm:text-[15px] font-medium text-slate-900 dark:text-slate-100 leading-relaxed">
+                    {q.prompt}
+                  </p>
+
+                  <div className="space-y-2">
+                    {q.options.map((opt, oIdx) => {
+                      const isSel = picked.includes(oIdx);
+                      const isRight = q.correctIndices.includes(oIdx);
+                      let cls =
+                        'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900';
+                      if (caseGraded) {
+                        if (isRight) {
+                          cls =
+                            'border-emerald-300 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/25';
+                        } else if (isSel) {
+                          cls =
+                            'border-rose-300 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-950/25';
+                        }
+                      } else if (isSel) {
+                        cls =
+                          'border-blue-600 bg-blue-50/60 dark:bg-blue-950/30 dark:border-blue-500';
+                      }
+
+                      return (
+                        <button
+                          key={oIdx}
+                          type="button"
+                          disabled={caseGraded}
+                          onClick={() => {
+                            setCaseAnswers((prev) => {
+                              const cur = prev[q.id] ?? [];
+                              if (q.multiSelect) {
+                                return {
+                                  ...prev,
+                                  [q.id]: cur.includes(oIdx)
+                                    ? cur.filter((x) => x !== oIdx)
+                                    : [...cur, oIdx],
+                                };
+                              }
+                              return { ...prev, [q.id]: [oIdx] };
+                            });
+                          }}
+                          className={`w-full text-left rounded-lg border px-4 py-3 text-sm space-y-1 transition-colors ${cls}`}
+                        >
+                          <div className="text-slate-900 dark:text-slate-100">
+                            {String.fromCharCode(65 + oIdx)}. {opt}
+                          </div>
+                          {caseGraded && (
+                            <p className="text-xs text-slate-600 dark:text-slate-400">
+                              {q.optionReasons[oIdx]}
+                            </p>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {caseGraded && !isQuestionCorrect(q, picked) && (
+                    <MistakeCoachPanel
+                      examCode={track.code}
+                      domainName={activeCaseStudy.title}
+                      question={q}
+                      userIndices={picked}
+                    />
+                  )}
+                </article>
+              );
+            })}
+
+            {!caseGraded && (
+              <button
+                type="button"
+                onClick={() => setCaseGraded(true)}
+                className="px-5 py-2.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+              >
+                Grade Case Study Answers
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // RUNNING EXAM SIMULATOR
   if (phase === 'running' && currentQuestion) {
     const selected = answers[currentQuestion.id] ?? [];
@@ -294,6 +613,7 @@ export function MockExamView({
     const isFlagged = flaggedIds.includes(currentQuestion.id);
     const domain = track.domains.find((d) => d.id === currentQuestion.domainId);
     const lowTime = secondsLeft < 120;
+    const itemSec = timeSpentByQuestion[currentQuestion.id] ?? 0;
 
     return (
       <div className="space-y-6">
@@ -313,7 +633,7 @@ export function MockExamView({
               ·
             </span>
             <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-              {answeredCount}/{questions.length} answered
+              {answeredCount}/{questions.length} answered · {itemSec}s on item
             </span>
           </div>
 
@@ -466,7 +786,7 @@ export function MockExamView({
             <h2 className="text-xs font-semibold text-slate-700 dark:text-slate-300">
               Question Navigator
             </h2>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-5 gap-2 max-h-72 overflow-y-auto pr-1">
               {questions.map((q, idx) => {
                 const isCurrent = idx === currentIndex;
                 const hasAns = (answers[q.id]?.length ?? 0) > 0;
@@ -556,6 +876,12 @@ export function MockExamView({
     const attemptQuestions = activeAttempt.questionIds
       .map((id) => track.questions.find((q) => q.id === id))
       .filter((q): q is Question => Boolean(q));
+
+    const pacing = computeDomainPacing(
+      track,
+      attemptQuestions,
+      activeAttempt.timeSpentByQuestion
+    );
 
     const reviewedQuestions =
       reviewFilter === 'missed'
@@ -771,6 +1097,61 @@ export function MockExamView({
           </div>
         </section>
 
+        {/* Per-Domain Pacing & Time-Sink Telemetry */}
+        {pacing.domains.length > 0 && (
+          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Timer className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Pacing &amp; Time-Sink Telemetry
+                </h2>
+              </div>
+              <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                Target pace: {pacing.targetSecondsPerItem}s / question
+              </span>
+            </div>
+
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {pacing.domains.map((row) => (
+                <div
+                  key={row.domainId}
+                  className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="font-medium text-slate-900 dark:text-slate-100">
+                    {row.domainCode}. {row.domainName}
+                  </div>
+                  <div className="flex items-center gap-4 font-mono tabular-nums">
+                    <span className="text-slate-500 dark:text-slate-400">
+                      {row.itemCount} item{row.itemCount === 1 ? '' : 's'}
+                    </span>
+                    <span
+                      className={
+                        row.isTimeSink
+                          ? 'font-semibold text-amber-700 dark:text-amber-400'
+                          : 'text-slate-700 dark:text-slate-300'
+                      }
+                    >
+                      {row.avgSeconds}s avg{' '}
+                      {row.isTimeSink ? '· Time Sink' : '· On pace'}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {pacing.slowestQuestion && (
+              <div className="px-5 py-3 bg-slate-50/70 dark:bg-slate-950/40 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+                Slowest item ({pacing.slowestQuestion.seconds}s):{' '}
+                <span className="text-slate-800 dark:text-slate-200">
+                  {pacing.slowestQuestion.question.prompt.slice(0, 120)}
+                  {pacing.slowestQuestion.question.prompt.length > 120 ? '...' : ''}
+                </span>
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Per-Option Rationale Question Review */}
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -807,12 +1188,14 @@ export function MockExamView({
             {reviewedQuestions.map((q, idx) => {
               const userPicked = activeAttempt.answers[q.id] ?? [];
               const correct = isQuestionCorrect(q, userPicked);
+              const qDomain = track.domains.find((d) => d.id === q.domainId);
+              const spentSec = activeAttempt.timeSpentByQuestion?.[q.id];
               return (
                 <article
                   key={q.id}
                   className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4"
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs font-mono">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
                     <span
                       className={`inline-flex items-center gap-1.5 font-semibold ${
                         correct
@@ -827,6 +1210,7 @@ export function MockExamView({
                       )}
                       <span>
                         Item {idx + 1} · {correct ? 'Correct' : 'Missed — Added to Retrieval Queue'}
+                        {spentSec ? ` · ${spentSec}s` : ''}
                       </span>
                     </span>
                     <a
@@ -887,6 +1271,15 @@ export function MockExamView({
                     </span>
                     {q.examTrap}
                   </div>
+
+                  {!correct && (
+                    <MistakeCoachPanel
+                      examCode={track.code}
+                      domainName={qDomain?.name ?? track.shortTitle}
+                      question={q}
+                      userIndices={userPicked}
+                    />
+                  )}
                 </article>
               );
             })}

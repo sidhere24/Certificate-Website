@@ -1,10 +1,4 @@
-export type VendorId =
-  | 'Microsoft'
-  | 'AWS'
-  | 'CompTIA'
-  | 'Google Cloud'
-  | 'CNCF'
-  | 'Cisco';
+export type VendorId = string;
 
 export type PassMarkKind =
   | 'scaled_1000'
@@ -59,6 +53,11 @@ export interface LessonSection {
   commandSnippet?: string;
 }
 
+export interface LessonVideo {
+  title: string;
+  url: string;
+}
+
 export interface Lesson {
   id: string;
   examId: string;
@@ -68,8 +67,12 @@ export interface Lesson {
   estMinutes: number;
   overview: string;
   sections: LessonSection[];
+  markdownContent?: string;
+  tasks?: string[];
+  video?: LessonVideo;
   examTrap: string;
-  diagramType: DiagramType;
+  diagramType?: DiagramType;
+  archFlow?: string[];
   docLabel: string;
   docUrl: string;
 }
@@ -99,7 +102,20 @@ export interface LabScenario {
   environment: string;
   incidentBrief: string;
   expectedOutcome: string;
+  archFlow?: string[];
+  scriptCode?: string;
   steps: LabStep[];
+}
+
+export interface CaseStudyBundle {
+  id: string;
+  examId: string;
+  title: string;
+  organization: string;
+  background: string;
+  requirements: string[];
+  constraints: string[];
+  questions: Question[];
 }
 
 export interface Flashcard {
@@ -109,6 +125,92 @@ export interface Flashcard {
   front: string;
   back: string;
   nuance: string;
+}
+
+export interface CourseAuditMetrics {
+  rawQuestionCount: number;
+  verifiedQuestionCount: number;
+  quarantinedQuestions: number;
+  multiSelectRepaired: number;
+  contradictoryReasonsRepaired: number;
+  explanationsBackfilled: number;
+  optionReasonsCompleted: number;
+  stubLessonsMerged: number;
+  domainWeightsReconciled: boolean;
+  textArtifactsCleaned: number;
+  qualityScore: number;
+  multiStepLabsUpgraded?: number;
+  canonicalDocsMapped?: number;
+  flashcardsSynthesized?: number;
+}
+
+export interface CatalogCourseSummary {
+  id: string;
+  code: string;
+  title: string;
+  shortTitle: string;
+  vendor: VendorId;
+  level: 'Foundational' | 'Associate' | 'Professional';
+  retakeFeeUsd: number;
+  officialQuestionCount: number;
+  officialDurationMinutes: number;
+  blueprintDate: string;
+  passMark: PassMarkPolicy;
+  summary: string;
+  domains: ExamDomain[];
+  lessonCount: number;
+  questionCount: number;
+  labCount: number;
+  videoCount: number;
+  flashcardCount: number;
+  caseStudyCount?: number;
+  audit: CourseAuditMetrics;
+}
+
+export interface CorpusAuditReport {
+  generatedAt: string;
+  sourceRepo: string;
+  totals: {
+    coursesScanned: number;
+    coursesPublished: number;
+    rawLessons: number;
+    substantiveLessons: number;
+    stubLessonsMerged: number;
+    rawQuestions: number;
+    verifiedQuestions: number;
+    quarantinedQuestions: number;
+    labs: number;
+    videoLessons: number;
+    flashcards: number;
+    vendorsCount: number;
+    caseStudies?: number;
+  };
+  repairs: {
+    multiSelectRepaired: number;
+    contradictoryReasonsRepaired: number;
+    explanationsBackfilled: number;
+    optionReasonsCompleted: number;
+    stubLessonsMerged: number;
+    coursesWeightsReconciled: number;
+    textArtifactsCleaned: number;
+    duplicateQuestionsRemoved: number;
+    duplicateOptionsQuarantined: number;
+    multiStepLabsUpgraded?: number;
+    flagshipLabsAdded?: number;
+    canonicalDocsMapped?: number;
+    flashcardsSynthesized?: number;
+  };
+  averageQualityScore: number;
+  topRepairedCourses: Array<{
+    id: string;
+    code: string;
+    title: string;
+    vendor: string;
+    verifiedQuestions: number;
+    repairsTotal: number;
+    qualityScore: number;
+    highlights: string[];
+  }>;
 }
 
 export interface ExamTrack {
@@ -129,6 +231,8 @@ export interface ExamTrack {
   questions: Question[];
   flashcards: Flashcard[];
   labs: LabScenario[];
+  caseStudies?: CaseStudyBundle[];
+  audit?: CourseAuditMetrics;
 }
 
 export type VerdictTier = 'ready' | 'close' | 'not_yet';
@@ -143,6 +247,16 @@ export interface DomainBreakdown {
   scorePct: number;
   gapToPass: number;
   weightedDeficit: number;
+}
+
+export interface DomainPacingSummary {
+  domainId: string;
+  domainCode: string;
+  domainName: string;
+  avgSeconds: number;
+  totalSeconds: number;
+  itemCount: number;
+  isTimeSink: boolean;
 }
 
 export interface ReadinessVerdict {
@@ -165,13 +279,14 @@ export interface ReadinessVerdict {
 export interface MockAttempt {
   id: string;
   examId: string;
-  mode: 'sprint' | 'full';
+  mode: 'sprint' | 'half' | 'full';
   startedAt: string;
   completedAt: string;
   elapsedSeconds: number;
   questionIds: string[];
   answers: Record<string, number[]>;
   flaggedIds: string[];
+  timeSpentByQuestion?: Record<string, number>;
   verdict: ReadinessVerdict;
 }
 
@@ -204,6 +319,41 @@ export interface CardReviewState {
 
 export type Sm2Rating = 'again' | 'hard' | 'good' | 'easy';
 
+export interface StudyPlanTask {
+  id: string;
+  kind: 'lesson' | 'lab' | 'drill' | 'retrieval' | 'flashcards' | 'mock';
+  title: string;
+  detail: string;
+  estMinutes: number;
+  domainId?: string;
+  labId?: string;
+  completed?: boolean;
+}
+
+export interface StudyPlanDay {
+  dayOffset: number;
+  dateLabel: string;
+  focusLabel: string;
+  totalMinutes: number;
+  tasks: StudyPlanTask[];
+}
+
+export interface CoachDiagnosis {
+  whyWrongWasTempting: string;
+  decisiveRule: string;
+  eliminationCheck: string;
+  memoryHook: string;
+}
+
+export interface LookalikeScenario {
+  prompt: string;
+  options: string[];
+  correctIndices: number[];
+  explanation: string;
+  optionReasons: string[];
+  examTrap: string;
+}
+
 export interface UserState {
   learnerName: string;
   activeExamId: string;
@@ -214,6 +364,7 @@ export interface UserState {
   mockAttempts: MockAttempt[];
   mistakes: Record<string, MistakeEntry>;
   flashcardStates: Record<string, CardReviewState>;
+  seenQuestionIds?: string[];
   streakDays: number;
   dailyGoalMinutes: number;
   minutesStudiedToday: number;

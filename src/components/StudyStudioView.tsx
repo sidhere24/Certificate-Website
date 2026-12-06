@@ -1,15 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   BookOpen,
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
+  PlayCircle,
   RotateCcw,
   Save,
   Terminal,
 } from 'lucide-react';
 import type { ExamTrack, LabScenario, Lesson, UserState } from '../types';
 import { ConceptDiagram } from './ConceptDiagram';
+import { MarkdownLessonBody } from './MarkdownLessonBody';
 
 interface StudyStudioViewProps {
   activeTrack: ExamTrack;
@@ -34,11 +39,21 @@ export function StudyStudioView({
   onCompleteLab,
   onPracticeDomain,
 }: StudyStudioViewProps) {
-  const sortedLessons = [...activeTrack.lessons].sort((a, b) =>
-    a.code.localeCompare(b.code, undefined, { numeric: true })
+  const sortedLessons = useMemo(
+    () =>
+      [...activeTrack.lessons].sort((a, b) =>
+        a.code.localeCompare(b.code, undefined, { numeric: true })
+      ),
+    [activeTrack.lessons]
   );
 
   const [studioTab, setStudioTab] = useState<'lessons' | 'labs'>(initialTab);
+  const [domainFilter, setDomainFilter] = useState<string>(initialDomainId ?? 'all');
+
+  const visibleLessons = useMemo(() => {
+    if (domainFilter === 'all') return sortedLessons;
+    return sortedLessons.filter((l) => l.domainId === domainFilter);
+  }, [sortedLessons, domainFilter]);
 
   const initialLesson =
     (initialDomainId
@@ -58,6 +73,7 @@ export function StudyStudioView({
   }, [initialTab, initialLabId]);
 
   useEffect(() => {
+    setDomainFilter(initialDomainId ?? 'all');
     const ordered = [...activeTrack.lessons].sort((a, b) =>
       a.code.localeCompare(b.code, undefined, { numeric: true })
     );
@@ -73,13 +89,14 @@ export function StudyStudioView({
   }, [activeTrack.id, initialDomainId, initialLabId, activeTrack.lessons, activeTrack.labs]);
 
   const currentLesson: Lesson | undefined =
-    sortedLessons.find((l) => l.id === selectedLessonId) ?? sortedLessons[0];
+    visibleLessons.find((l) => l.id === selectedLessonId) ?? visibleLessons[0];
 
   const currentLab: LabScenario | undefined =
     activeTrack.labs.find((l) => l.id === selectedLabId) ?? activeTrack.labs[0];
 
   const [noteDraft, setNoteDraft] = useState<string>('');
   const [noteSavedFlash, setNoteSavedFlash] = useState(false);
+  const [scriptCopied, setScriptCopied] = useState(false);
 
   useEffect(() => {
     if (currentLesson) {
@@ -99,6 +116,7 @@ export function StudyStudioView({
     setLabStepIndex(0);
     setLabHistory([]);
     setStepSolved(false);
+    setScriptCopied(false);
   }, [currentLab?.id]);
 
   const handleSaveNote = () => {
@@ -106,6 +124,17 @@ export function StudyStudioView({
     onSaveLessonNote(currentLesson.id, noteDraft);
     setNoteSavedFlash(true);
     window.setTimeout(() => setNoteSavedFlash(false), 1800);
+  };
+
+  const handleCopyScript = async () => {
+    if (!currentLab?.scriptCode) return;
+    try {
+      await navigator.clipboard.writeText(currentLab.scriptCode);
+      setScriptCopied(true);
+      window.setTimeout(() => setScriptCopied(false), 1800);
+    } catch {
+      // Clipboard unavailable in restricted context
+    }
   };
 
   const handleRunLabOption = (optionId: string) => {
@@ -154,7 +183,7 @@ export function StudyStudioView({
             {activeTrack.code} · Study Studio
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-            Guided Lessons & Interactive CLI Labs
+            Guided Lessons &amp; Interactive CLI Labs
           </h1>
         </div>
 
@@ -198,11 +227,41 @@ export function StudyStudioView({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Lesson Outline Sidebar */}
           <aside className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-400">
-              Blueprint Curriculum
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-400">
+                <span>Blueprint Curriculum</span>
+                <span className="font-mono tabular-nums">{visibleLessons.length}</span>
+              </div>
+              {activeTrack.domains.length > 1 && (
+                <select
+                  aria-label="Filter lessons by blueprint domain"
+                  value={domainFilter}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setDomainFilter(next);
+                    const match =
+                      next === 'all'
+                        ? sortedLessons[0]
+                        : sortedLessons.find((l) => l.domainId === next);
+                    if (match) setSelectedLessonId(match.id);
+                  }}
+                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                >
+                  <option value="all">All Domains ({sortedLessons.length})</option>
+                  {activeTrack.domains.map((d) => {
+                    const cnt = sortedLessons.filter((l) => l.domainId === d.id).length;
+                    return (
+                      <option key={d.id} value={d.id}>
+                        {d.code}. {d.name} ({cnt})
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
             </div>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {sortedLessons.map((lesson) => {
+
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[640px] overflow-y-auto">
+              {visibleLessons.map((lesson) => {
                 const domain = activeTrack.domains.find((d) => d.id === lesson.domainId);
                 const selected = lesson.id === currentLesson?.id;
                 const completed = userState.completedLessonIds.includes(lesson.id);
@@ -245,7 +304,7 @@ export function StudyStudioView({
           </aside>
 
           {/* Main Lesson Editorial Stage */}
-          {currentLesson && (
+          {currentLesson ? (
             <article className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 space-y-7">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex-1 min-w-0 space-y-1.5">
@@ -278,38 +337,107 @@ export function StudyStudioView({
                 </button>
               </div>
 
-              {/* Interactive SVG Architecture Stage */}
-              <ConceptDiagram type={currentLesson.diagramType} />
-
-              {/* Structured Sections */}
-              <div className="space-y-6">
-                {currentLesson.sections.map((section) => (
-                  <div key={section.heading} className="space-y-2.5">
-                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                      {section.heading}
-                    </h3>
-                    <p className="text-sm sm:text-[15px] text-slate-700 dark:text-slate-300 leading-relaxed">
-                      {section.body}
-                    </p>
-                    {section.keyPoints && (
-                      <ul className="space-y-1.5 pl-4 list-disc text-sm text-slate-700 dark:text-slate-300">
-                        {section.keyPoints.map((pt) => (
-                          <li key={pt} className="leading-relaxed">
-                            {pt}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {section.commandSnippet && (
-                      <pre className="mt-2 p-3.5 rounded-lg bg-slate-950 text-slate-100 font-mono text-xs overflow-x-auto leading-relaxed">
-                        <code>$ {section.commandSnippet}</code>
-                      </pre>
-                    )}
+              {/* Optional Video Walkthrough Link */}
+              {currentLesson.video && (
+                <a
+                  href={currentLesson.video.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 px-4 py-3 hover:border-blue-400 dark:hover:border-blue-600 transition-colors group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <PlayCircle className="w-5 h-5 text-blue-700 dark:text-blue-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                        Companion Video Walkthrough
+                      </div>
+                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate group-hover:text-blue-700 dark:group-hover:text-blue-400">
+                        {currentLesson.video.title}
+                      </div>
+                    </div>
                   </div>
-                ))}
-              </div>
+                  <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />
+                </a>
+              )}
 
-              {/* Exam Trap Note (All-around subtle hairline border, no border-l-4) */}
+              {/* Architecture Pipeline Flow */}
+              {currentLesson.archFlow && currentLesson.archFlow.length > 0 && (
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-4 space-y-2.5">
+                  <div className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400">
+                    Architecture Flow
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {currentLesson.archFlow.map((step, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <span className="px-3 py-1.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200">
+                          {step}
+                        </span>
+                        {i < currentLesson.archFlow!.length - 1 && (
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Interactive SVG Architecture Stage (when mapped) */}
+              {currentLesson.diagramType && (
+                <ConceptDiagram type={currentLesson.diagramType} />
+              )}
+
+              {/* Full Verified Markdown Lesson Body */}
+              {currentLesson.markdownContent && (
+                <MarkdownLessonBody markdown={currentLesson.markdownContent} />
+              )}
+
+              {/* Structured Sections (for embedded tracks or additional sections) */}
+              {currentLesson.sections.length > 0 && (
+                <div className="space-y-6">
+                  {currentLesson.sections.map((section) => (
+                    <div key={section.heading} className="space-y-2.5">
+                      <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                        {section.heading}
+                      </h3>
+                      <p className="text-sm sm:text-[15px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                        {section.body}
+                      </p>
+                      {section.keyPoints && (
+                        <ul className="space-y-1.5 pl-4 list-disc text-sm text-slate-700 dark:text-slate-300">
+                          {section.keyPoints.map((pt) => (
+                            <li key={pt} className="leading-relaxed">
+                              {pt}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {section.commandSnippet && (
+                        <pre className="mt-2 p-3.5 rounded-lg bg-slate-950 text-slate-100 font-mono text-xs overflow-x-auto leading-relaxed">
+                          <code>$ {section.commandSnippet}</code>
+                        </pre>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Hands-on Lesson Verification Tasks */}
+              {currentLesson.tasks && currentLesson.tasks.length > 0 && (
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 p-5 space-y-3">
+                  <h3 className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-400">
+                    Hands-On Verification Checklist ({currentLesson.tasks.length} steps)
+                  </h3>
+                  <ol className="space-y-2 list-decimal pl-5 text-sm text-slate-700 dark:text-slate-300">
+                    {currentLesson.tasks.map((task, idx) => (
+                      <li key={idx} className="leading-relaxed">
+                        {task}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+
+              {/* Exam Trap Note */}
               <div className="rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/20 p-4 flex items-start gap-3">
                 <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div className="space-y-1">
@@ -371,16 +499,47 @@ export function StudyStudioView({
                 </button>
               </div>
             </article>
+          ) : (
+            <div className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center space-y-2">
+              <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                No lessons match the selected domain filter.
+              </p>
+              <button
+                type="button"
+                onClick={() => setDomainFilter('all')}
+                className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline"
+              >
+                Show all {sortedLessons.length} lessons
+              </button>
+            </div>
           )}
+        </div>
+      ) : activeTrack.labs.length === 0 ? (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center space-y-3">
+          <Terminal className="w-8 h-8 text-slate-400 mx-auto" />
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            No CLI Labs Authored for {activeTrack.code} Yet
+          </h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+            This track focuses on its {activeTrack.lessons.length} blueprint lessons and{' '}
+            {activeTrack.questions.length.toLocaleString()} verified exam scenarios.
+          </p>
+          <button
+            type="button"
+            onClick={() => onPracticeDomain(activeTrack.domains[0]?.id ?? '')}
+            className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+          >
+            Open Domain Practice Drill →
+          </button>
         </div>
       ) : (
         /* Interactive CLI Sandbox Labs */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <aside className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-400">
-              CLI Troubleshooting Scenarios
+              CLI Troubleshooting Scenarios ({activeTrack.labs.length})
             </div>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[640px] overflow-y-auto">
               {activeTrack.labs.map((lab) => {
                 const selected = lab.id === currentLab?.id;
                 const done = userState.completedLabIds.includes(lab.id);
@@ -402,7 +561,7 @@ export function StudyStudioView({
                           : 'text-slate-300 dark:text-slate-700'
                       }`}
                     />
-                    <div className="space-y-0.5">
+                    <div className="space-y-0.5 min-w-0">
                       <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
                         {lab.title}
                       </div>
@@ -420,7 +579,7 @@ export function StudyStudioView({
           {currentLab && (
             <div className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-6">
               <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-                <div className="space-y-1">
+                <div className="flex-1 min-w-0 space-y-1">
                   <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
                     {currentLab.environment}
                   </div>
@@ -434,12 +593,32 @@ export function StudyStudioView({
                 <button
                   type="button"
                   onClick={handleResetLab}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shrink-0"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset Lab</span>
                 </button>
               </div>
+
+              {currentLab.archFlow && currentLab.archFlow.length > 0 && (
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-4 space-y-2">
+                  <div className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400">
+                    Lab Topology
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {currentLab.archFlow.map((node, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <span className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200">
+                          {node}
+                        </span>
+                        {i < currentLab.archFlow!.length - 1 && (
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Active Lab Step */}
               {currentLab.steps[labStepIndex] && (
@@ -521,11 +700,42 @@ export function StudyStudioView({
                   ) : (
                     <div className="w-full rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
-                        <CheckCircle2 className="w-5 h-5" />
+                        <CheckCircle2 className="w-5 h-5 shrink-0" />
                         <span>Lab Complete: {currentLab.expectedOutcome}</span>
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* Copyable Full Reference CLI Script */}
+              {currentLab.scriptCode && (
+                <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Full Reference CLI Playbook
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopyScript}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                    >
+                      {scriptCopied ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy Script</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <pre className="p-4 rounded-lg bg-slate-950 text-slate-100 font-mono text-xs overflow-x-auto max-h-80 leading-relaxed">
+                    <code>{currentLab.scriptCode}</code>
+                  </pre>
                 </div>
               )}
             </div>

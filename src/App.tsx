@@ -1,12 +1,22 @@
 import { useEffect, useState } from 'react';
-import { Menu, Moon, Sun, X } from 'lucide-react';
+import { Menu, Moon, ShieldCheck, Sun, X } from 'lucide-react';
 import { CatalogView } from './components/CatalogView';
+import { ContentAuditView } from './components/ContentAuditView';
 import { DashboardView } from './components/DashboardView';
 import { FlashcardsView } from './components/FlashcardsView';
 import { MockExamView } from './components/MockExamView';
 import { PracticeAndJournalView } from './components/PracticeAndJournalView';
 import { StudyStudioView } from './components/StudyStudioView';
-import { createInitialUserState, getExamById } from './data/catalog';
+import { getExamById } from './data/catalog';
+import {
+  loadAuditReport,
+  loadCatalogIndex,
+  loadCourseById,
+} from './data/courseLoader';
+import {
+  buildBlueprintMockQuestions,
+  computeReadinessVerdict,
+} from './engine/readiness';
 import {
   createInitialCardState,
   recordMissedQuestion,
@@ -14,6 +24,9 @@ import {
   scheduleSm2Review,
 } from './engine/srs';
 import type {
+  CatalogCourseSummary,
+  CorpusAuditReport,
+  ExamTrack,
   MisconceptionTag,
   MockAttempt,
   Question,
@@ -27,16 +40,113 @@ type ActiveRoute =
   | 'study'
   | 'practice'
   | 'flashcards'
-  | 'mock';
+  | 'mock'
+  | 'audit';
 
-const STORAGE_KEY = 'certforge_studio_state_v1';
+const STORAGE_KEY = 'certforge_studio_state_v2';
+
+function createCleanDefaultState(): UserState {
+  const targetDate = new Date(Date.now() + 28 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+  return {
+    learnerName: 'Jordan Patel',
+    activeExamId: 'az-104',
+    examTargetDates: {
+      'az-104': targetDate,
+    },
+    completedLessonIds: [],
+    lessonNotes: {},
+    completedLabIds: [],
+    mockAttempts: [],
+    mistakes: {},
+    flashcardStates: {},
+    streakDays: 6,
+    dailyGoalMinutes: 45,
+    minutesStudiedToday: 28,
+    theme: 'light',
+  };
+}
+
+function buildBaselineSeedForTrack(track: ExamTrack): {
+  attempt: MockAttempt;
+  mistakes: UserState['mistakes'];
+  completedLessons: string[];
+} | null {
+  if (track.questions.length < 10) return null;
+  const drawn = buildBlueprintMockQuestions(track, 10, 42);
+  if (drawn.length < 6) return null;
+
+  // Deterministic baseline: miss 3 items (weighted across lower domains) to show an honest "Close" verdict
+  const missedDomainId = track.domains[track.domains.length - 1]?.id;
+  const answers: Record<string, number[]> = {};
+  const missedQuestions: Question[] = [];
+
+  for (let i = 0; i < drawn.length; i++) {
+    const q = drawn[i];
+    const shouldMiss =
+      (missedDomainId && q.domainId === missedDomainId && missedQuestions.length < 2) ||
+      (i === drawn.length - 1 && missedQuestions.length < 3);
+
+    if (shouldMiss) {
+      const wrongIdx = q.options.findIndex((_, idx) => !q.correctIndices.includes(idx));
+      answers[q.id] = [wrongIdx >= 0 ? wrongIdx : 0];
+      missedQuestions.push(q);
+    } else {
+      answers[q.id] = [...q.correctIndices];
+    }
+  }
+
+  const timeSpentByQuestion: Record<string, number> = {};
+  for (let i = 0; i < drawn.length; i++) {
+    const q = drawn[i];
+    const isMissed = missedQuestions.some((m) => m.id === q.id);
+    // Realistic pacing: missed / weakest domain questions took longer (time sink)
+    timeSpentByQuestion[q.id] = isMissed ? 142 + i * 7 : 64 + (i % 4) * 9;
+  }
+
+  const completedAt = new Date(Date.now() - 86_400_000).toISOString();
+  const verdict = computeReadinessVerdict(track, drawn, answers, completedAt);
+  const attempt: MockAttempt = {
+    id: `baseline-${track.id}`,
+    examId: track.id,
+    mode: 'sprint',
+    startedAt: new Date(Date.now() - 87_200_000).toISOString(),
+    completedAt,
+    elapsedSeconds: Object.values(timeSpentByQuestion).reduce((s, n) => s + n, 0),
+    questionIds: drawn.map((q) => q.id),
+    answers,
+    flaggedIds: missedQuestions[0] ? [missedQuestions[0].id] : [],
+    timeSpentByQuestion,
+    verdict,
+  };
+
+  const mistakes: UserState['mistakes'] = {};
+  for (const mq of missedQuestions) {
+    mistakes[mq.id] = {
+      questionId: mq.id,
+      examId: track.id,
+      domainId: mq.domainId,
+      missedAt: completedAt,
+      nextReviewAt: new Date().toISOString(),
+      consecutiveCorrect: 0,
+      misconceptionTag: 'Missed scope or limit',
+      note: '',
+      resolved: false,
+    };
+  }
+
+  const completedLessons = track.lessons.slice(0, 2).map((l) => l.id);
+  return { attempt, mistakes, completedLessons };
+}
 
 function loadUserState(): UserState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialUserState();
+    if (!raw) return createCleanDefaultState();
     const parsed = JSON.parse(raw) as Partial<UserState>;
-    const defaults = createInitialUserState();
+    const defaults = createCleanDefaultState();
     return {
       ...defaults,
       ...parsed,
@@ -45,16 +155,18 @@ function loadUserState(): UserState {
         ...(parsed.examTargetDates ?? {}),
       },
       flashcardStates: {
-        ...defaults.flashcardStates,
         ...(parsed.flashcardStates ?? {}),
       },
     };
   } catch {
-    return createInitialUserState();
+    return createCleanDefaultState();
   }
 }
 
-const NAV_ITEMS: Array<{ id: Exclude<ActiveRoute, 'mock'>; label: string }> = [
+const NAV_ITEMS: Array<{
+  id: Exclude<ActiveRoute, 'mock' | 'audit'>;
+  label: string;
+}> = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'catalog', label: 'Catalog' },
   { id: 'study', label: 'Study Studio' },
@@ -67,6 +179,14 @@ export default function App() {
   const [route, setRoute] = useState<ActiveRoute>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  // Full verified 223-course catalog + audit ledger + on-demand active track
+  const [catalog, setCatalog] = useState<CatalogCourseSummary[]>([]);
+  const [auditReport, setAuditReport] = useState<CorpusAuditReport | null>(null);
+  const [activeTrack, setActiveTrack] = useState<ExamTrack>(() =>
+    getExamById(userState.activeExamId)
+  );
+  const [trackLoading, setTrackLoading] = useState<boolean>(false);
+
   // Contextual navigation payloads
   const [studyTab, setStudyTab] = useState<'lessons' | 'labs'>('lessons');
   const [studyDomainId, setStudyDomainId] = useState<string | undefined>(undefined);
@@ -77,7 +197,56 @@ export default function App() {
   );
   const [inspectAttempt, setInspectAttempt] = useState<MockAttempt | null>(null);
 
-  const activeTrack = getExamById(userState.activeExamId);
+  // Load 223-course catalog index & corpus audit report once
+  useEffect(() => {
+    let cancelled = false;
+    loadCatalogIndex().then((items) => {
+      if (!cancelled) setCatalog(items);
+    });
+    loadAuditReport().then((report) => {
+      if (!cancelled) setAuditReport(report);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Load full verified course bundle whenever activeExamId changes
+  useEffect(() => {
+    let cancelled = false;
+    setTrackLoading(true);
+    loadCourseById(userState.activeExamId).then((loaded) => {
+      if (cancelled) return;
+      setActiveTrack(loaded);
+      setTrackLoading(false);
+
+      // Seed one realistic AZ-104 baseline verdict once on fresh v2 state
+      if (loaded.id === 'az-104' && loaded.questions.length >= 20) {
+        setUserState((prev) => {
+          if (
+            prev.mockAttempts.length > 0 ||
+            Object.keys(prev.mistakes).length > 0
+          ) {
+            return prev;
+          }
+          const seed = buildBaselineSeedForTrack(loaded);
+          if (!seed) return prev;
+          return {
+            ...prev,
+            mockAttempts: [seed.attempt],
+            mistakes: seed.mistakes,
+            completedLessonIds:
+              prev.completedLessonIds.length > 0
+                ? prev.completedLessonIds
+                : seed.completedLessons,
+          };
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userState.activeExamId]);
 
   // Persist user state
   useEffect(() => {
@@ -110,7 +279,9 @@ export default function App() {
   const handleSelectTrack = (examId: string) => {
     setUserState((prev) => ({ ...prev, activeExamId: examId }));
     setStudyDomainId(undefined);
+    setStudyLabId(undefined);
     setPracticeDomainId(undefined);
+    setInspectAttempt(null);
     navigateTo('dashboard');
   };
 
@@ -177,6 +348,9 @@ export default function App() {
         ...prev,
         mockAttempts: [attempt, ...prev.mockAttempts],
         mistakes: updatedMistakes,
+        seenQuestionIds: Array.from(
+          new Set([...(prev.seenQuestionIds ?? []), ...attempt.questionIds])
+        ),
         minutesStudiedToday:
           prev.minutesStudiedToday + Math.max(2, Math.round(attempt.elapsedSeconds / 60)),
       };
@@ -200,6 +374,9 @@ export default function App() {
       return {
         ...prev,
         mistakes: nextMistakes,
+        seenQuestionIds: Array.from(
+          new Set([...(prev.seenQuestionIds ?? []), question.id])
+        ),
         minutesStudiedToday: prev.minutesStudiedToday + 1,
       };
     });
@@ -254,10 +431,24 @@ export default function App() {
   };
 
   const handleResetDemoState = () => {
-    const fresh = createInitialUserState();
+    const fresh = createCleanDefaultState();
     setUserState(fresh);
+    loadCourseById('az-104').then((loaded) => {
+      setActiveTrack(loaded);
+      const seed = buildBaselineSeedForTrack(loaded);
+      if (seed) {
+        setUserState((prev) => ({
+          ...prev,
+          mockAttempts: [seed.attempt],
+          mistakes: seed.mistakes,
+          completedLessonIds: seed.completedLessons,
+        }));
+      }
+    });
     navigateTo('dashboard');
   };
+
+  const catalogCount = catalog.length > 0 ? catalog.length : 223;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F9FB] dark:bg-[#0B1120] text-slate-900 dark:text-slate-100">
@@ -282,7 +473,8 @@ export default function App() {
             aria-label="Primary navigation"
           >
             {NAV_ITEMS.map((item) => {
-              const active = route === item.id;
+              const active =
+                route === item.id || (route === 'audit' && item.id === 'catalog');
               return (
                 <button
                   key={item.id}
@@ -358,10 +550,17 @@ export default function App() {
 
       {/* Main Content Container */}
       <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-8">
+        {trackLoading && route !== 'catalog' && route !== 'audit' && (
+          <div className="mb-4 text-xs font-mono text-slate-500 dark:text-slate-400">
+            Loading verified course bundle...
+          </div>
+        )}
+
         {route === 'dashboard' && (
           <DashboardView
             activeTrack={activeTrack}
             userState={userState}
+            catalogCount={catalogCount}
             onStartMock={() => navigateTo('mock')}
             onOpenStudy={(opts) => {
               setStudyTab(opts?.tab ?? 'lessons');
@@ -387,10 +586,22 @@ export default function App() {
 
         {route === 'catalog' && (
           <CatalogView
+            catalog={catalog}
+            auditReport={auditReport}
             activeExamId={userState.activeExamId}
             userState={userState}
             onSelectTrack={handleSelectTrack}
             onStartTrackMock={handleStartTrackMock}
+            onOpenAudit={() => navigateTo('audit')}
+          />
+        )}
+
+        {route === 'audit' && (
+          <ContentAuditView
+            report={auditReport}
+            catalog={catalog}
+            onOpenCourse={handleSelectTrack}
+            onBackToCatalog={() => navigateTo('catalog')}
           />
         )}
 
@@ -436,6 +647,17 @@ export default function App() {
           <MockExamView
             track={activeTrack}
             learnerName={userState.learnerName}
+            seenQuestionIds={userState.seenQuestionIds ?? []}
+            missedQuestionIds={Object.values(userState.mistakes)
+              .filter((m) => m.examId === activeTrack.id && !m.resolved)
+              .map((m) => m.questionId)}
+            weakDomainIds={
+              userState.mockAttempts
+                .filter((a) => a.examId === activeTrack.id)
+                .sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt))[0]
+                ?.verdict.domainBreakdown.filter((d) => d.gapToPass < 0)
+                .map((d) => d.domainId) ?? []
+            }
             initialInspectAttempt={inspectAttempt}
             onCompleteMock={handleCompleteMock}
             onDrillDomain={(domainId) => {
@@ -448,19 +670,29 @@ export default function App() {
         )}
       </main>
 
-      {/* Quiet Editorial Footer with Theme Toggle & Local Data Reset */}
+      {/* Quiet Editorial Footer with Content Audit, Theme Toggle & Local Data Reset */}
       <footer className="no-print border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] mt-12">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div className="space-y-0.5">
             <p className="font-medium text-slate-700 dark:text-slate-300">
-              CertForge — Original syllabus-authored certification preparation
+              CertForge — {catalogCount} verified certification tracks across{' '}
+              {auditReport?.totals.vendorsCount ?? 63} vendors
             </p>
             <p>
-              Never exam dumps. Readiness verdicts measure blueprint mock performance honestly against vendor pass-mark policies.
+              Readiness verdicts measure timed blueprint mock performance honestly against vendor pass-mark policies.
             </p>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
+          <div className="flex flex-wrap items-center gap-4 shrink-0">
+            <button
+              type="button"
+              onClick={() => navigateTo('audit')}
+              className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Content Audit</span>
+            </button>
+
             <button
               type="button"
               onClick={() =>

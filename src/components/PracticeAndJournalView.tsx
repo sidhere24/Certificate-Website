@@ -1,12 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   RotateCcw,
+  Search,
+  Shuffle,
   Target,
   XCircle,
 } from 'lucide-react';
 import { isQuestionCorrect } from '../engine/readiness';
+import { MistakeCoachPanel } from './MistakeCoachPanel';
 import type {
   ExamTrack,
   MisconceptionTag,
@@ -46,6 +51,8 @@ export function PracticeAndJournalView({
 }: PracticeAndJournalViewProps) {
   const [subTab, setSubTab] = useState<'drill' | 'retrieval'>(initialMode);
   const [domainFilter, setDomainFilter] = useState<string>(initialDomainId ?? 'all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [shuffleSeed, setShuffleSeed] = useState(0);
   const [drillIdx, setDrillIdx] = useState(0);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
   const [checked, setChecked] = useState(false);
@@ -63,17 +70,39 @@ export function PracticeAndJournalView({
 
   useEffect(() => {
     setDomainFilter(initialDomainId ?? 'all');
+    setSearchQuery('');
+    setShuffleSeed(0);
     setDrillIdx(0);
     setSelectedIndices([]);
     setChecked(false);
   }, [activeTrack.id, initialDomainId]);
 
   const filteredQuestions = useMemo(() => {
-    if (domainFilter === 'all') return activeTrack.questions;
-    return activeTrack.questions.filter((q) => q.domainId === domainFilter);
-  }, [activeTrack.questions, domainFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    const base = activeTrack.questions.filter((item) => {
+      if (domainFilter !== 'all' && item.domainId !== domainFilter) return false;
+      if (!q) return true;
+      return (
+        item.prompt.toLowerCase().includes(q) ||
+        item.options.some((o) => o.toLowerCase().includes(q)) ||
+        item.explanation.toLowerCase().includes(q)
+      );
+    });
 
-  const currentQuestion = filteredQuestions[drillIdx] ?? filteredQuestions[0];
+    if (shuffleSeed === 0) return base;
+    const copy = [...base];
+    let state = shuffleSeed;
+    for (let i = copy.length - 1; i > 0; i--) {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      const j = state % (i + 1);
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }, [activeTrack.questions, domainFilter, searchQuery, shuffleSeed]);
+
+  const safeIdx =
+    filteredQuestions.length > 0 ? Math.min(drillIdx, filteredQuestions.length - 1) : 0;
+  const currentQuestion = filteredQuestions[safeIdx];
 
   const trackMistakes: Array<{ entry: MistakeEntry; question: Question }> = useMemo(() => {
     return Object.values(userState.mistakes)
@@ -106,9 +135,18 @@ export function PracticeAndJournalView({
     onRecordPracticeAnswer(currentQuestion, correct);
   };
 
-  const handleNextQuestion = () => {
+  const handleStepQuestion = (delta: number) => {
     if (filteredQuestions.length === 0) return;
-    setDrillIdx((prev) => (prev + 1) % filteredQuestions.length);
+    setDrillIdx(
+      (prev) => (prev + delta + filteredQuestions.length) % filteredQuestions.length
+    );
+    setSelectedIndices([]);
+    setChecked(false);
+  };
+
+  const handleShuffle = () => {
+    setShuffleSeed((s) => (s === 0 ? (Date.now() % 100000) + 1 : s + 997));
+    setDrillIdx(0);
     setSelectedIndices([]);
     setChecked(false);
   };
@@ -185,7 +223,7 @@ export function PracticeAndJournalView({
                   : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-900'
               }`}
             >
-              All Domains ({activeTrack.questions.length})
+              All Domains ({activeTrack.questions.length.toLocaleString()})
             </button>
             {activeTrack.domains.map((domain) => {
               const count = activeTrack.questions.filter(
@@ -214,11 +252,40 @@ export function PracticeAndJournalView({
             })}
           </div>
 
-          {currentQuestion && (
+          {/* Bank Search & Shuffle Bar */}
+          <div className="max-w-3xl flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setDrillIdx(0);
+                  setSelectedIndices([]);
+                  setChecked(false);
+                }}
+                placeholder="Filter scenarios by keyword (e.g. RBAC, peering, KMS)..."
+                aria-label="Filter practice scenarios by keyword"
+                className="w-full pl-8 pr-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleShuffle}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+              <span>Shuffle Bank</span>
+            </button>
+          </div>
+
+          {currentQuestion ? (
             <div className="max-w-3xl rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-500 dark:text-slate-400 pb-4 border-b border-slate-100 dark:border-slate-800">
                 <span className="tabular-nums">
-                  Scenario {drillIdx + 1} of {filteredQuestions.length}
+                  Scenario {safeIdx + 1} of {filteredQuestions.length.toLocaleString()}
                   {currentQuestion.multiSelect
                     ? ` · Select ${currentQuestion.correctIndices.length} (strict)`
                     : ' · Single select'}
@@ -324,7 +391,26 @@ export function PracticeAndJournalView({
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-3 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleStepQuestion(-1)}
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Prev</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStepQuestion(1)}
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <span>Skip</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
                 {!checked ? (
                   <button
                     type="button"
@@ -337,13 +423,29 @@ export function PracticeAndJournalView({
                 ) : (
                   <button
                     type="button"
-                    onClick={handleNextQuestion}
+                    onClick={() => handleStepQuestion(1)}
                     className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 rounded-lg transition-colors"
                   >
                     Next Scenario →
                   </button>
                 )}
               </div>
+            </div>
+          ) : (
+            <div className="max-w-3xl rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center space-y-2">
+              <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                No scenarios match &ldquo;{searchQuery}&rdquo;.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setDomainFilter('all');
+                }}
+                className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline"
+              >
+                Clear drill filters
+              </button>
             </div>
           )}
         </div>
@@ -527,6 +629,13 @@ export function PracticeAndJournalView({
                       />
                     </div>
                   </div>
+
+                  {/* On-Demand Gemini Mistake Coach & Lookalike Scenario Generator */}
+                  <MistakeCoachPanel
+                    examCode={activeTrack.code}
+                    domainName={domain?.name ?? activeTrack.shortTitle}
+                    question={question}
+                  />
                 </article>
               );
             })

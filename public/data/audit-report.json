@@ -1,0 +1,600 @@
+{
+  "generatedAt": "2026-12-06T01:32:57.972Z",
+  "sourceRepo": "https://github.com/sidhere24/certforge",
+  "totals": {
+    "coursesScanned": 223,
+    "coursesPublished": 223,
+    "rawLessons": 7094,
+    "substantiveLessons": 2891,
+    "stubLessonsMerged": 4203,
+    "rawQuestions": 64681,
+    "verifiedQuestions": 64679,
+    "quarantinedQuestions": 2,
+    "labs": 153,
+    "videoLessons": 1838,
+    "flashcards": 3379,
+    "vendorsCount": 63,
+    "caseStudies": 2
+  },
+  "repairs": {
+    "multiSelectRepaired": 362,
+    "contradictoryReasonsRepaired": 0,
+    "explanationsBackfilled": 5329,
+    "optionReasonsCompleted": 76,
+    "stubLessonsMerged": 4203,
+    "coursesWeightsReconciled": 159,
+    "textArtifactsCleaned": 55,
+    "duplicateQuestionsRemoved": 0,
+    "duplicateOptionsQuarantined": 2,
+    "multiStepLabsUpgraded": 30,
+    "flagshipLabsAdded": 4,
+    "canonicalDocsMapped": 25880,
+    "flashcardsSynthesized": 558
+  },
+  "averageQualityScore": 99,
+  "topRepairedCourses": [
+    {
+      "id": "mcat",
+      "code": "MCAT",
+      "title": "Medical College Admission Test Comprehensive Prep",
+      "vendor": "AAMC",
+      "verifiedQuestions": 920,
+      "repairsTotal": 234,
+      "qualityScore": 100,
+      "highlights": [
+        "88 explanations backfilled",
+        "144 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "act-exam",
+      "code": "ACT",
+      "title": "American College Testing Comprehensive Prep",
+      "vendor": "ACT Inc.",
+      "verifiedQuestions": 860,
+      "repairsTotal": 210,
+      "qualityScore": 100,
+      "highlights": [
+        "75 explanations backfilled",
+        "133 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "ct-project-plus",
+      "code": "CT-PROJECT-PLUS",
+      "title": "CompTIA Project+ (PK0-005): Project Management",
+      "vendor": "CompTIA",
+      "verifiedQuestions": 396,
+      "repairsTotal": 199,
+      "qualityScore": 100,
+      "highlights": [
+        "4 multi-select fixed",
+        "164 explanations backfilled",
+        "31 stub lessons merged"
+      ]
+    },
+    {
+      "id": "oscp",
+      "code": "OSCP",
+      "title": "Offensive Security Certified Professional",
+      "vendor": "Offensive Security",
+      "verifiedQuestions": 401,
+      "repairsTotal": 176,
+      "qualityScore": 100,
+      "highlights": [
+        "12 multi-select fixed",
+        "141 explanations backfilled",
+        "22 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "sat",
+      "code": "SAT",
+      "title": "SAT (College Board): Reading, Writing, and Math",
+      "vendor": "College Board",
+      "verifiedQuestions": 394,
+      "repairsTotal": 176,
+      "qualityScore": 100,
+      "highlights": [
+        "1 multi-select fixed",
+        "138 explanations backfilled",
+        "37 stub lessons merged"
+      ]
+    },
+    {
+      "id": "teas",
+      "code": "TEAS",
+      "title": "ATI TEAS: Nursing and Allied Health Admissions",
+      "vendor": "ATI Nursing Education",
+      "verifiedQuestions": 680,
+      "repairsTotal": 173,
+      "qualityScore": 100,
+      "highlights": [
+        "65 explanations backfilled",
+        "106 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "bitsat",
+      "code": "BITSAT",
+      "title": "Birla Institute of Technology and Science Admission Test",
+      "vendor": "Birla Institute of Technology and Science",
+      "verifiedQuestions": 604,
+      "repairsTotal": 172,
+      "qualityScore": 100,
+      "highlights": [
+        "75 explanations backfilled",
+        "94 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "nclex-rn",
+      "code": "NCLEX-RN",
+      "title": "Registered Nurse Licensure Preparation",
+      "vendor": "NCSBN",
+      "verifiedQuestions": 355,
+      "repairsTotal": 165,
+      "qualityScore": 100,
+      "highlights": [
+        "126 explanations backfilled",
+        "36 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "isc2-ccsp",
+      "code": "ISC2-CCSP",
+      "title": "ISC2 Certified Cloud Security Professional (CCSP)",
+      "vendor": "ISC2",
+      "verifiedQuestions": 405,
+      "repairsTotal": 162,
+      "qualityScore": 100,
+      "highlights": [
+        "8 multi-select fixed",
+        "126 explanations backfilled",
+        "28 stub lessons merged"
+      ]
+    },
+    {
+      "id": "acrp-ccrp",
+      "code": "ACRP-CCRP",
+      "title": "Certified Clinical Research Professional",
+      "vendor": "ACRP",
+      "verifiedQuestions": 500,
+      "repairsTotal": 160,
+      "qualityScore": 100,
+      "highlights": [
+        "4 multi-select fixed",
+        "113 explanations backfilled",
+        "43 stub lessons merged"
+      ]
+    },
+    {
+      "id": "ct-securityx",
+      "code": "CT-SECURITYX",
+      "title": "CompTIA SecurityX (CAS-005, V5)",
+      "vendor": "CompTIA",
+      "verifiedQuestions": 363,
+      "repairsTotal": 154,
+      "qualityScore": 100,
+      "highlights": [
+        "126 explanations backfilled",
+        "28 stub lessons merged"
+      ]
+    },
+    {
+      "id": "pmi-pmp",
+      "code": "PMP",
+      "title": "Project Management Professional",
+      "vendor": "PMI",
+      "verifiedQuestions": 758,
+      "repairsTotal": 154,
+      "qualityScore": 100,
+      "highlights": [
+        "8 multi-select fixed",
+        "72 explanations backfilled",
+        "73 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "isc2-cc",
+      "code": "ISC2-CC",
+      "title": "ISC2 Certified in Cybersecurity (CC)",
+      "vendor": "ISC2",
+      "verifiedQuestions": 400,
+      "repairsTotal": 150,
+      "qualityScore": 100,
+      "highlights": [
+        "2 multi-select fixed",
+        "111 explanations backfilled",
+        "37 stub lessons merged"
+      ]
+    },
+    {
+      "id": "ct-linux-plus",
+      "code": "CT-LINUX-PLUS",
+      "title": "CompTIA Linux+ (XK0-006): Linux Administrator",
+      "vendor": "CompTIA",
+      "verifiedQuestions": 395,
+      "repairsTotal": 148,
+      "qualityScore": 100,
+      "highlights": [
+        "128 explanations backfilled",
+        "19 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "ct-cloud-plus",
+      "code": "CT-CLOUD-PLUS",
+      "title": "CompTIA Cloud+ (CV0-004)",
+      "vendor": "CompTIA",
+      "verifiedQuestions": 400,
+      "repairsTotal": 144,
+      "qualityScore": 100,
+      "highlights": [
+        "125 explanations backfilled",
+        "18 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "ceh",
+      "code": "CEH",
+      "title": "CEH v13: Certified Ethical Hacker",
+      "vendor": "EC-Council",
+      "verifiedQuestions": 503,
+      "repairsTotal": 128,
+      "qualityScore": 100,
+      "highlights": [
+        "2 multi-select fixed",
+        "73 explanations backfilled",
+        "53 stub lessons merged"
+      ]
+    },
+    {
+      "id": "gate-st",
+      "code": "GATE-ST",
+      "title": "GATE Statistics: Complete Examination Curriculum",
+      "vendor": "IITs",
+      "verifiedQuestions": 262,
+      "repairsTotal": 127,
+      "qualityScore": 96,
+      "highlights": [
+        "99 explanations backfilled",
+        "26 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "ct-sec-plus-v8",
+      "code": "CT-SEC-PLUS-V8",
+      "title": "CompTIA Security+ (SY0-801)",
+      "vendor": "CompTIA",
+      "verifiedQuestions": 400,
+      "repairsTotal": 126,
+      "qualityScore": 100,
+      "highlights": [
+        "3 multi-select fixed",
+        "92 explanations backfilled",
+        "30 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "ct-a-plus",
+      "code": "CT-A-PLUS",
+      "title": "CompTIA A+ (Core 1 220-1201 and Core 2 220-1202, V15)",
+      "vendor": "CompTIA",
+      "verifiedQuestions": 399,
+      "repairsTotal": 118,
+      "qualityScore": 100,
+      "highlights": [
+        "1 multi-select fixed",
+        "91 explanations backfilled",
+        "25 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "cyberark-pam",
+      "code": "CYB-PAM",
+      "title": "CyberArk Defender - Privileged Access Manager",
+      "vendor": "CyberArk",
+      "verifiedQuestions": 285,
+      "repairsTotal": 110,
+      "qualityScore": 100,
+      "highlights": [
+        "5 multi-select fixed",
+        "94 explanations backfilled",
+        "10 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "mbe-bar-exam",
+      "code": "MBE",
+      "title": "Multistate Bar Examination Foundations",
+      "vendor": "NCBE",
+      "verifiedQuestions": 644,
+      "repairsTotal": 109,
+      "qualityScore": 100,
+      "highlights": [
+        "107 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "usmle-step-1",
+      "code": "USMLE-STEP1",
+      "title": "USMLE Step 1: Fundamental Medical Sciences",
+      "vendor": "FSMB / NBME",
+      "verifiedQuestions": 707,
+      "repairsTotal": 109,
+      "qualityScore": 100,
+      "highlights": [
+        "107 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "gate-computer-science-and-information-technology",
+      "code": "GATE-CS",
+      "title": "GATE Computer Science and Information Technology",
+      "vendor": "IITs",
+      "verifiedQuestions": 260,
+      "repairsTotal": 107,
+      "qualityScore": 96,
+      "highlights": [
+        "1 multi-select fixed",
+        "94 explanations backfilled",
+        "12 stub lessons merged"
+      ]
+    },
+    {
+      "id": "gate-ge",
+      "code": "GATE-GE",
+      "title": "GATE Geomatics Engineering: Complete Examination Curriculum",
+      "vendor": "IITs",
+      "verifiedQuestions": 263,
+      "repairsTotal": 101,
+      "qualityScore": 96,
+      "highlights": [
+        "62 explanations backfilled",
+        "37 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "gate-ey",
+      "code": "GATE-EY",
+      "title": "GATE Ecology and Evolution: Complete Examination Curriculum",
+      "vendor": "IITs",
+      "verifiedQuestions": 260,
+      "repairsTotal": 100,
+      "qualityScore": 96,
+      "highlights": [
+        "64 explanations backfilled",
+        "34 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "cisa",
+      "code": "CISA",
+      "title": "Certified Information Systems Auditor",
+      "vendor": "ISACA",
+      "verifiedQuestions": 600,
+      "repairsTotal": 99,
+      "qualityScore": 100,
+      "highlights": [
+        "2 multi-select fixed",
+        "39 explanations backfilled",
+        "58 stub lessons merged"
+      ]
+    },
+    {
+      "id": "lsat",
+      "code": "LSAT",
+      "title": "Law School Admission Test Preparation",
+      "vendor": "LSAC",
+      "verifiedQuestions": 302,
+      "repairsTotal": 97,
+      "qualityScore": 100,
+      "highlights": [
+        "53 explanations backfilled",
+        "42 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "cat",
+      "code": "CAT",
+      "title": "Common Admission Test for IIMs",
+      "vendor": "Indian Institutes of Management",
+      "verifiedQuestions": 304,
+      "repairsTotal": 93,
+      "qualityScore": 100,
+      "highlights": [
+        "47 explanations backfilled",
+        "42 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "gate-ar",
+      "code": "GATE-AR",
+      "title": "GATE Architecture and Planning: Complete Examination Curriculum",
+      "vendor": "IITs",
+      "verifiedQuestions": 263,
+      "repairsTotal": 92,
+      "qualityScore": 96,
+      "highlights": [
+        "55 explanations backfilled",
+        "35 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "gate-da",
+      "code": "GATE-DA",
+      "title": "GATE Data Science and Artificial Intelligence: Complete Examination Curriculum",
+      "vendor": "IITs",
+      "verifiedQuestions": 260,
+      "repairsTotal": 92,
+      "qualityScore": 96,
+      "highlights": [
+        "55 explanations backfilled",
+        "35 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "gate-pe",
+      "code": "GATE-PE",
+      "title": "GATE Petroleum Engineering: Complete Examination Curriculum",
+      "vendor": "IITs",
+      "verifiedQuestions": 263,
+      "repairsTotal": 92,
+      "qualityScore": 96,
+      "highlights": [
+        "52 explanations backfilled",
+        "38 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "cma-part-1",
+      "code": "CMA-P1",
+      "title": "CMA Part 1: Financial Planning, Performance, and Analytics",
+      "vendor": "IMA",
+      "verifiedQuestions": 400,
+      "repairsTotal": 91,
+      "qualityScore": 100,
+      "highlights": [
+        "35 explanations backfilled",
+        "54 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "isc2-cgrc",
+      "code": "ISC2-CGRC",
+      "title": "ISC2 Certified in Governance, Risk and Compliance (CGRC)",
+      "vendor": "ISC2",
+      "verifiedQuestions": 500,
+      "repairsTotal": 91,
+      "qualityScore": 100,
+      "highlights": [
+        "3 multi-select fixed",
+        "41 explanations backfilled",
+        "47 stub lessons merged"
+      ]
+    },
+    {
+      "id": "gate-me",
+      "code": "GATE-ME",
+      "title": "GATE Mechanical Engineering: Complete Examination Curriculum",
+      "vendor": "IITs",
+      "verifiedQuestions": 297,
+      "repairsTotal": 89,
+      "qualityScore": 92,
+      "highlights": [
+        "44 explanations backfilled",
+        "43 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "gate-tf",
+      "code": "GATE-TF",
+      "title": "GATE Textile Engineering and Fibre Science: Complete Examination Curriculum",
+      "vendor": "IITs",
+      "verifiedQuestions": 260,
+      "repairsTotal": 85,
+      "qualityScore": 96,
+      "highlights": [
+        "50 explanations backfilled",
+        "33 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "gate-mn",
+      "code": "GATE-MN",
+      "title": "GATE Mining Engineering: Complete Examination Curriculum",
+      "vendor": "IITs",
+      "verifiedQuestions": 262,
+      "repairsTotal": 83,
+      "qualityScore": 96,
+      "highlights": [
+        "46 explanations backfilled",
+        "35 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "isc2-issap",
+      "code": "ISC2-ISSAP",
+      "title": "ISC2 Information Systems Security Architecture Professional (ISSAP)",
+      "vendor": "ISC2",
+      "verifiedQuestions": 500,
+      "repairsTotal": 83,
+      "qualityScore": 100,
+      "highlights": [
+        "1 multi-select fixed",
+        "40 explanations backfilled",
+        "42 stub lessons merged"
+      ]
+    },
+    {
+      "id": "isc2-cissp",
+      "code": "ISC2-CISSP",
+      "title": "ISC2 Certified Information Systems Security Professional (CISSP)",
+      "vendor": "ISC2",
+      "verifiedQuestions": 402,
+      "repairsTotal": 80,
+      "qualityScore": 100,
+      "highlights": [
+        "8 multi-select fixed",
+        "44 explanations backfilled",
+        "28 stub lessons merged"
+      ]
+    },
+    {
+      "id": "prince2-fdn",
+      "code": "PE-PRINCE2-FDN",
+      "title": "PRINCE2 Project Management Foundation (Version 7)",
+      "vendor": "PeopleCert",
+      "verifiedQuestions": 240,
+      "repairsTotal": 80,
+      "qualityScore": 100,
+      "highlights": [
+        "6 multi-select fixed",
+        "64 explanations backfilled",
+        "9 stub lessons merged",
+        "domain weights normalized"
+      ]
+    },
+    {
+      "id": "toefl-ibt",
+      "code": "TOEFL-IBT",
+      "title": "TOEFL iBT: Test of English as a Foreign Language",
+      "vendor": "ETS",
+      "verifiedQuestions": 260,
+      "repairsTotal": 79,
+      "qualityScore": 100,
+      "highlights": [
+        "50 explanations backfilled",
+        "27 stub lessons merged",
+        "domain weights normalized"
+      ]
+    }
+  ]
+}
